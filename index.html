@@ -65,6 +65,8 @@ h1{font-size:40px;font-weight:600;text-align:center;margin-bottom:28px}
 <section class="page" id="page-activity"><div class="empty"><div class="mark">⚡</div><h2 style="color:#fff;margin-bottom:8px">Connect wallet to view activity</h2>Your transactions will appear here once you connect.</div></section>
 <section class="page" id="page-portfolio"><div class="empty"><div class="mark">⚡</div><h2 style="color:#fff;margin-bottom:8px">Connect wallet to view portfolio</h2>Connect a wallet to see your balances and positions.</div></section>
 </main>
+<div class="modal" id="walletModal"><div class="sheet"><h2>Connect wallet</h2><div id="walletList"></div>
+<div class="note">On phone without a wallet browser, pick MetaMask or Trust Wallet and BoltSwap opens inside the app.</div></div></div>
 <div class="modal" id="modal"><div class="sheet"><h2>Select token</h2><div id="tokList"></div></div></div>
 <script>
 const TOKENS=[
@@ -93,14 +95,29 @@ function openModal(s){side=s;$('tokList').innerHTML=TOKENS.map((t,i)=>`<button c
 function pick(i){if(side==='in')tokIn=TOKENS[i];else tokOut=TOKENS[i];$('modal').classList.remove('open');render()}
 $('tokInBtn').onclick=()=>openModal('in');$('tokOutBtn').onclick=()=>openModal('out');
 $('modal').onclick=e=>{if(e.target.id==='modal')$('modal').classList.remove('open')};
-async function connect(){
- if(!window.ethereum){$('note').textContent='No wallet found. Install MetaMask or open BoltSwap inside your wallet browser.';return}
- try{const acc=await ethereum.request({method:'eth_requestAccounts'});account=acc[0];
-  const bal=await ethereum.request({method:'eth_getBalance',params:[account,'latest']});
+const detected=[];
+window.addEventListener('eip6963:announceProvider',e=>{if(!detected.find(d=>d.info.uuid===e.detail.info.uuid))detected.push(e.detail)});
+window.dispatchEvent(new Event('eip6963:requestProvider'));
+async function connectWith(provider){
+ try{$('note').textContent='Connecting… approve in your wallet.';
+  const acc=await provider.request({method:'eth_requestAccounts'});account=acc[0];
+  const bal=await provider.request({method:'eth_getBalance',params:[account,'latest']});
   const eth=parseInt(bal,16)/1e18;
   $('connectBtn').textContent=account.slice(0,6)+'…'+account.slice(-4);
-  $('note').textContent=`Connected ${account.slice(0,6)}…${account.slice(-4)} · ${eth.toFixed(4)} ETH native balance.`;
-  quote()}catch(e){$('note').textContent='Connection declined.'}}
+  $('note').textContent=`Connected ${account.slice(0,6)}…${account.slice(-4)} · ${eth.toFixed(4)} native balance.`;
+  $('walletModal').classList.remove('open');quote()}
+ catch(e){$('note').textContent='Connection declined or failed: '+(e.message||e)}}
+function connect(){
+ const url=encodeURIComponent(location.href.replace('https://',''));
+ const rows=[];
+ detected.forEach((d,i)=>rows.push(`<button class="tok" onclick="connectWith(detected[${i}].provider)"><span class="coin" style="background:#7c3aed">⚡</span><span>${d.info.name}<small>Detected in this browser</small></span></button>`));
+ if(window.ethereum&&!detected.length)rows.push(`<button class="tok" onclick="connectWith(window.ethereum)"><span class="coin" style="background:#7c3aed">⚡</span><span>Browser wallet<small>MetaMask or injected wallet</small></span></button>`);
+ rows.push(`<a class="tok" style="text-decoration:none" href="https://metamask.app.link/dapp/${url}"><span class="coin" style="background:#f6851b">M</span><span>MetaMask<small>Open in MetaMask app</small></span></a>`);
+ rows.push(`<a class="tok" style="text-decoration:none" href="https://link.trustwallet.com/open_url?coin_id=60&url=${encodeURIComponent(location.href)}"><span class="coin" style="background:#3375bb">T</span><span>Trust Wallet<small>Open in Trust Wallet app</small></span></a>`);
+ rows.push(`<a class="tok" style="text-decoration:none" href="https://go.cb-w.com/dapp?cb_url=${encodeURIComponent(location.href)}"><span class="coin" style="background:#0052ff">C</span><span>Coinbase Wallet<small>Open in Coinbase app</small></span></a>`);
+ $('walletList').innerHTML=rows.join('');
+ $('walletModal').classList.add('open')}
+$('walletModal').onclick=e=>{if(e.target.id==='walletModal')$('walletModal').classList.remove('open')};
 $('connectBtn').onclick=connect;
 $('cta').onclick=()=>{if(!account)connect();else $('note').textContent='Swap execution needs your token contract and router address. Connect is live, balances are real.'};
 document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>{
